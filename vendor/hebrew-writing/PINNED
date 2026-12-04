@@ -1,0 +1,7 @@
+repository: https://github.com/moniav/HebSkills
+commit: 1da9b59e7611382b561fd10564339c4acf33b3f5
+path: skills/hebrew-writing
+files: SKILL.md references/formal-documents.md references/learned-rules.md scripts/check_hebrew.py
+notices: THIRD_PARTY_NOTICES.md, from the repository root at the commit
+LICENSE: MIT, the owner's decision of 2026-12-04 (HebSkills has no LICENSE file at this commit; plugin/LICENSE applies)
+sync: bash plugin/vendor/sync-hebrew-writing.sh [<commit>] in the BursaIQ repository; do not edit these files by hand

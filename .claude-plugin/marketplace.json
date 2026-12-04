@@ -1,0 +1,15 @@
+{
+  "name": "bursaiq",
+  "description": "Research Tel Aviv Stock Exchange filings with BursaIQ and write cited research reports. Needs an active BursaIQ account.",
+  "owner": {
+    "name": "moniav"
+  },
+  "plugins": [
+    {
+      "name": "bursaiq",
+      "source": "./",
+      "description": "Research Tel Aviv Stock Exchange filings with BursaIQ and write cited research reports. Needs an active BursaIQ account.",
+      "version": "0.1.0"
+    }
+  ]
+}

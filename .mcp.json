@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "bursaiq": {
+      "type": "http",
+      "url": "https://bursaiq.hub-mind.com/api/mcp"
+    }
+  }
+}

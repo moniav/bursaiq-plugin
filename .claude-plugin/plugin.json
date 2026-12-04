@@ -1,0 +1,21 @@
+{
+  "name": "bursaiq",
+  "version": "0.1.0",
+  "description": "Research Tel Aviv Stock Exchange filings with BursaIQ and write cited research reports. Needs an active BursaIQ account.",
+  "author": {
+    "name": "moniav"
+  },
+  "homepage": "https://bursaiq.hub-mind.com",
+  "repository": "https://github.com/moniav/bursaiq-plugin",
+  "license": "MIT",
+  "keywords": [
+    "tase",
+    "tel-aviv-stock-exchange",
+    "filings",
+    "financial-reports",
+    "research",
+    "hebrew"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://bursaiq.hub-mind.com/privacy"
+}
