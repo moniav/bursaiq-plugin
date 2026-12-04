@@ -4,6 +4,7 @@
 
 The renderer (`render/render.mjs`) draws a report's charts from a JSON file beside the report, for example `report.charts.json` beside `report.md`.
 Chart only figures the report cites: every value carries the address the report cites it by, and the renderer refuses a value whose address the report does not hold.
+The report cites by footnote (TASK-198), so the address sits in the hidden comment of the footnote that covers the chart's table; it is never shown on the page, in the table or in the chart.
 
 ## Placing a chart
 
@@ -11,11 +12,15 @@ Put a marker on its own line in the report's Markdown where the chart goes, and 
 
 ```
 <!-- chart: net-profit -->
-| Year | Net profit | Address |
-|---|---:|---|
-| 2023 | 102.3 | `v11/t15.r23.c3` |
-| 2024 | (86.4) | `v11/t15.r23.c2` |
+| Year | Net profit[^np] |
+|---|---:|
+| 2023 | 102.3 |
+| 2024 | (86.4) |
+
+[^np]: Annual report 2024 (published 20.3.2025), p. 112, income statement, net profit. <!-- v11/t15.r23.c3, v11/t15.r23.c2 -->
 ```
+
+The footnote line goes at the end of the file with the report's other footnotes.
 
 The marker shows nothing in a Markdown viewer.
 The renderer draws the chart in its place and keeps the table under it, on the same page when both fit.

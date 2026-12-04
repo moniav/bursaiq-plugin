@@ -36,7 +36,7 @@ It checks the connection, that your account is active, that the plugin is curren
 | Command | What it does |
 |---|---|
 | `/bursaiq:init` | Checks the setup and the account |
-| `/bursaiq:report <company> [period]` | A report on one filing; the newest when no period is given |
+| `/bursaiq:report <company> [period]` | A full analyst report on one company: every activity, the drivers, capital, risks and peers; the newest period when none is given |
 | `/bursaiq:peers <company or sector> [period]` | A company against its peers, or a sector's companies, over one common period |
 | `/bursaiq:long-term <company> [years]` | How a company developed over every year held |
 | `/bursaiq:industry <sector> [period]` | A whole industry: its shape, measures, drivers and divergences |

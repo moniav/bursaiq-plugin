@@ -168,6 +168,52 @@ const NUMBER = /(?<![\p{L}\p{N}.,_/\\])(?<!\p{Script=Latin}-)(\((?:\d{1,3}(?:,\d
  */
 const isolateNumbers = (html) => html.replace(NUMBER, '<bdi class="num" dir="ltr">$1</bdi>');
 
+// Footnotes (TASK-198): a report cites by numbered footnotes, `[^id]` in the text and `[^id]: source` on its own
+// line, so the page shows clean figures with small numbers and the sources listed at the end. A definition keeps the
+// machine address in a comment (`<!-- filing/address -->`), which the page never shows but the chart check reads.
+const COMMENT = /<!--[\s\S]*?-->/g;
+const FOOTNOTE_REF = /\[\^([^\]\s]+)\](?!:)/g;
+const FOOTNOTE_DEF = /^\[\^([^\]\s]+)\]:\s?(.*)$/;
+// The footnotes of the report being rendered: their texts by id, and the ids in the order the page first cites them.
+const notes = { texts: new Map(), order: [], missing: [] };
+
+function footnoteRef(id) {
+  if (!notes.texts.has(id)) {
+    if (!notes.missing.includes(id)) notes.missing.push(id);
+    return "";
+  }
+  if (!notes.order.includes(id)) notes.order.push(id);
+  const n = notes.order.indexOf(id) + 1;
+  return `<sup class="fn"><a href="#fn-${n}">${n}</a></sup>`;
+}
+
+/**
+ * The footnote definitions taken out of the lines: their texts by id, and the lines with each definition (and its
+ * indented continuation lines) blanked, so every other line keeps its number for the error messages.
+ */
+export function takeFootnotes(lines) {
+  const texts = new Map();
+  const kept = [...lines];
+  for (let i = 0; i < kept.length; i++) {
+    const m = kept[i].match(FOOTNOTE_DEF);
+    if (!m) continue;
+    const body = [m[2]];
+    kept[i] = "";
+    while (i + 1 < kept.length && /^\s{2,}\S/.test(kept[i + 1])) {
+      body.push(kept[i + 1].trim());
+      kept[++i] = "";
+    }
+    texts.set(m[1], body.join(" "));
+  }
+  return { texts, lines: kept };
+}
+
+function footnotesHtml(rtl) {
+  if (!notes.order.length) return "";
+  const items = notes.order.map((id, n) => `<li id="fn-${n + 1}">${inline(notes.texts.get(id).replace(COMMENT, "").trim())}</li>`);
+  return `<section class="footnotes"><h2>${rtl ? "מקורות" : "Sources"}</h2>\n<ol>\n${items.join("\n")}\n</ol></section>`;
+}
+
 /** Inline Markdown to HTML. Code spans and links are set aside first, so nothing inside them is rewritten. */
 export function inline(text) {
   const held = [];
@@ -181,7 +227,9 @@ export function inline(text) {
     } while (n > 0);
     return `${key}`;
   };
-  let s = text.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, __, code) => hold(`<code dir="ltr">${escapeHtml(code.trim())}</code>`));
+  // A comment inside a line is the writer's note (a footnote keeps its machine address there): never on the page.
+  let s = text.replace(COMMENT, "").replace(FOOTNOTE_REF, (_, id) => hold(footnoteRef(id)));
+  s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, __, code) => hold(`<code dir="ltr">${escapeHtml(code.trim())}</code>`));
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => hold(`<a href="${escapeHtml(url)}">${inline(label)}</a>`));
   s = escapeHtml(s);
   s = s.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/__(?=\S)([\s\S]*?\S)__/g, "<strong>$1</strong>");
@@ -190,7 +238,13 @@ export function inline(text) {
   return s.replace(/([a-z]+)/g, (_, key) => held[[...key].reduce((n, c) => n * 26 + c.charCodeAt(0) - 97, 0)]);
 }
 
-const plain = (text) => text.replace(/[`*_]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim();
+const plain = (text) =>
+  text
+    .replace(COMMENT, "")
+    .replace(FOOTNOTE_REF, "")
+    .replace(/[`*_]/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .trim();
 const NUMERIC_CELL = /^\(?-?[\d,]+(?:\.\d+)?%?\)?$/;
 
 function tableHtml(block) {
@@ -439,7 +493,8 @@ export function chartSvg(chart) {
   const catSize = n > 8 ? 9 : 11;
   chart.categories.forEach((c, i) => parts.push(svgText(cx(i), H - 10, c, { size: catSize, fill: INK.secondary })));
 
-  const tip = (series, i, point) => `<title>${escapeHtml(`${series.name}, ${chart.categories[i]}: ${point.value} (${point.address})`)}</title>`;
+  // The tooltip names the figure, never its machine address: the report's footnotes give the source (TASK-198).
+  const tip = (series, i, point) => `<title>${escapeHtml(`${series.name}, ${chart.categories[i]}: ${point.value}`)}</title>`;
 
   if (isLine) {
     chart.series.forEach((series, s) => {
@@ -508,9 +563,17 @@ function chartHtml(chart) {
 /** The whole HTML page, or the list of [ERROR] lines that stop the render. */
 export function renderReport(markdown, spec, { dir } = {}) {
   const source = markdown.replace(/\r\n?/g, "\n");
-  const blocks = parseBlocks(source.split("\n"));
+  const { texts, lines } = takeFootnotes(source.split("\n"));
+  const blocks = parseBlocks(lines);
   const { errors, charts } = checkSpec(source, blocks, spec);
   if (errors.length) return { errors };
+  notes.texts = texts;
+  notes.order = [];
+  notes.missing = [];
+  const body = blocksHtml(blocks, charts);
+  if (notes.missing.length) {
+    return { errors: notes.missing.map((id) => `[ERROR] footnote [^${id}] is cited but has no definition ("[^${id}]: source" on its own line)`) };
+  }
   const rtl = dir ? dir === "rtl" : isHebrew(source);
   const heading = blocks.find((b) => b.type === "heading");
   const title = heading ? plain(heading.text) : "Report";
@@ -526,7 +589,8 @@ export function renderReport(markdown, spec, { dir } = {}) {
     "</head>",
     "<body>",
     '<main class="report">',
-    blocksHtml(blocks, charts),
+    body,
+    footnotesHtml(rtl),
     "</main>",
     "</body>",
     "</html>",

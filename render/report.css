@@ -226,3 +226,39 @@ svg.chart-svg {
   height: auto;
   font-variant-numeric: tabular-nums;
 }
+
+/* Footnotes (TASK-198): a small number after the figure, the sources listed at the end of the report. */
+sup.fn {
+  font-size: 0.68em;
+  line-height: 0;
+  vertical-align: super;
+  margin-inline-start: 1px;
+}
+
+sup.fn a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.footnotes {
+  margin-top: 28pt;
+  border-top: 1px solid var(--grid);
+  break-before: auto;
+}
+
+.footnotes h2 {
+  border-bottom: none;
+}
+
+.footnotes ol {
+  margin: 0;
+  padding-inline-start: 18pt;
+  color: var(--ink-2);
+  font-size: 8.5pt;
+  line-height: 1.45;
+}
+
+.footnotes li {
+  margin-bottom: 2pt;
+  break-inside: avoid;
+}

@@ -9,10 +9,10 @@ argument-hint: <sector, sub-industry or peer set> [period, e.g. 2026-Q2]
 The request: `$ARGUMENTS`.
 It names a sector, a sub-industry or a peer set, in Hebrew or English as `list_sectors` names it; a period may follow, written `2026-Q2`, `2025-Q3` or `2025-FY`.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.1.0).
+**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.0).
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.1.0, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
+- If its `oldestPluginVersion` is newer than 0.2.0, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
 - Otherwise go on, without showing its reply.
 
 
@@ -31,9 +31,9 @@ It names a sector, a sub-industry or a peer set, in Hebrew or English as `list_s
 - Without Python, say so in your reply ("Hebrew check skipped: Python 3 was not found; `/bursaiq:init` explains how to install it") and go on.
 
 **Render the report.**
-- Save the report as `<report>.md` in the user's working folder. Put `<!-- chart: <id> -->` on its own line directly before each chart's cited table, and write the charts to `<report>.charts.json` as `<plugin>/render/chart-spec.md` describes: only figures the report cites, each value the decimal string the table prints, with the address the report cites it by.
+- Save the report as `<report>.md` in the user's working folder. Put `<!-- chart: <id> -->` on its own line directly before each chart's cited table, and write the charts to `<report>.charts.json` as `<plugin>/render/chart-spec.md` describes: only figures the report cites, each value the decimal string the table prints, with the address the report cites it by (in the hidden comment of the footnote on its table).
 - Run `node "<plugin>/render/render.mjs" "<report>.md" --charts "<report>.charts.json"`. Without charts, leave out `--charts` and its file.
-- `[ERROR]` lines mean nothing was written: correct what each line names (a value copied wrongly, a missing marker or table) and run it again. Never add an address the report does not cite. After three failed runs, take the failing chart out of the spec and its marker out of the report, and say why.
+- `[ERROR]` lines mean nothing was written: correct what each line names (a value copied wrongly, a missing marker or table, a footnote cited without its line at the end) and run it again. Never add an address the report does not cite. After three failed runs, take the failing chart out of the spec and its marker out of the report, and say why.
 - `[WARN] no browser found, PDF not made`: tell the user the HTML is saved, and that installing Google Chrome, Microsoft Edge or Chromium, or printing the HTML to PDF from any browser, gives the PDF.
 - `node` not found, or older than version 18: say that charts and PDF need Node.js 18 or newer (`/bursaiq:init` checks it), and give the Markdown as the report.
 - End with the paths of the files written: the Markdown, the HTML and the PDF.
