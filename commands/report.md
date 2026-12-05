@@ -10,16 +10,16 @@ The request: `$ARGUMENTS`.
 The first word or quoted name is the company (a ticker, a Hebrew or English name, or an issuer number); what follows, if anything, is the period.
 A period is written as BursaIQ labels it: `2026-Q2`, `2025-Q3` or `2025-FY`; a bare year such as `2025` means `2025-FY`.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.1).
+**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.2).
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.2.1, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
+- If its `oldestPluginVersion` is newer than 0.2.2, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
 - Otherwise go on, without showing its reply.
 
 
 1. **Get the guide.** Call `get_research_guide` with `kind` `company_report`; if the call is refused, give its message and stop. Follow it for everything below; it replaces anything you remember about BursaIQ, and you fetch it again on every run.
 2. **Fix the company.** Call `find_companies` with the company as given. When nothing matches, say so, suggest checking the spelling or giving the issuer number, and stop. When more than one company could be meant, list them (name, ticker, sector) and ask which one; read no figure until the user answers.
-3. **Read the industry's measures.** Call `get_research_guide` with `kind` `industry` and the company's industry (without an `industry`, the reply maps every TASE sector to its industry). Use its measures, definitions and traps, and follow its report template for a company report.
+3. **Read the industry's measures.** Call `get_research_guide` with `kind` `industry`, the company's industry and `report` `company_report` (without an `industry`, the reply maps every TASE sector to its industry). Use its measures, definitions and traps, and follow its report template for a company report.
 4. **Fix the period.** Call `list_filings` with the company's `companyId`. With a period given, use the filing of that period; when the company has none, say which periods it has and stop. With no period given, use the newest period that has a filing, and say so in the line under the report's heading.
 5. **Write the report** as the guide describes, in the language of the request (Hebrew when the request is in Hebrew): every section the guide requires and the industry template's sections, covering every segment and subsidiary the filing reports. Write it as a senior analyst writes for institutional investors, as the guide's presentation rules say: the view first, every figure explained and set in context, every figure cited by footnote, no address, identifier or tool name anywhere on the page, every derived figure through `calculate`, and limits only in the closing appendix. Run the guide's two checks before you show it, and end with the closing note the guide gives.
 

@@ -9,16 +9,16 @@ argument-hint: <ticker or company> [years, e.g. 5]
 The request: `$ARGUMENTS`.
 The first word or quoted name is the company (a ticker, a Hebrew or English name, or an issuer number); a number after it, if any, limits the analysis to that many recent years.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.1).
+**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.2).
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.2.1, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
+- If its `oldestPluginVersion` is newer than 0.2.2, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
 - Otherwise go on, without showing its reply.
 
 
 1. **Get the guide.** Call `get_research_guide` with `kind` `long_term_analysis`; if the call is refused, give its message and stop. Follow it for everything below; it replaces anything you remember about BursaIQ, and you fetch it again on every run.
 2. **Fix the company.** Call `find_companies`. When nothing matches, say so and stop. When more than one company could be meant, list them (name, ticker, sector) and ask which one; read no figure until the user answers.
-3. **Read the industry's measures and template.** Call `get_research_guide` with `kind` `industry` and the company's industry, and follow its report template for a long-term analysis.
+3. **Read the industry's measures and template.** Call `get_research_guide` with `kind` `industry`, the company's industry and `report` `long_term_analysis`, and follow its report template for a long-term analysis.
 4. **Fix the horizon** from `list_filings`, as the guide says: every annual period held, or the last N years asked for, named under the report's heading. With one year held, say the horizon is one year and describe no trend.
 5. **Write the analysis** as the guide describes, in the language of the request (Hebrew when the request is in Hebrew): every section the guide requires and the industry template's sections, every year held in every series, and the years that could not be read named in the appendix. Write it as a senior analyst writes for institutional investors, as the guide's presentation rules say: the view first, every figure explained and set in context, every figure cited by footnote, no address, identifier or tool name anywhere on the page, every derived figure through `calculate`, and limits only in the closing appendix. Run the guide's two checks before you show it, and end with the closing note the guide gives.
 

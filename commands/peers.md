@@ -9,10 +9,10 @@ argument-hint: <ticker, company or sector> [period, e.g. 2026-Q2]
 The request: `$ARGUMENTS`.
 It names a company (a ticker, a Hebrew or English name, or an issuer number), whose peers to compare it with, or a sector, sub-industry or peer set to compare as a whole; a period may follow, written `2026-Q2`, `2025-Q3` or `2025-FY`.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.1).
+**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.2).
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.2.1, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
+- If its `oldestPluginVersion` is newer than 0.2.2, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
 - Otherwise go on, without showing its reply.
 
 
@@ -21,7 +21,7 @@ It names a company (a ticker, a Hebrew or English name, or an issuer number), wh
    - For a company: call `find_companies`. When nothing matches, say so and stop; when more than one company could be meant, list them and ask, reading no figure until the user answers. The group is the company's own sector or peer set, and the company is the target.
    - For a sector: call `list_sectors` and take the group the request names. When none matches, list the sectors and ask; when two could be meant, ask.
 3. **List every member** with `list_sector_members`, paging until `done`. Fix the common period (`latestCommon`, or the period asked for) and name it under the report's heading. Keep every member: one without a filing for the period stays as a row that says so; never drop a company silently.
-4. **Read the industry's measures.** Call `get_research_guide` with `kind` `industry` and the group's industry, and compare on its measures; follow its report template for a peer comparison.
+4. **Read the industry's measures.** Call `get_research_guide` with `kind` `industry`, the group's industry and `report` `sector_comparison`, and compare on its measures; follow its report template for a peer comparison.
 5. **Write the comparison** as the guide describes, in the language of the request (Hebrew when the request is in Hebrew): every member in every table, every derived figure with the same formula for every member, and "not comparable" where definitions differ. Write it as a senior analyst writes for institutional investors, as the guide's presentation rules say: the view first, every figure explained and set in context, every figure cited by footnote, no address, identifier or tool name anywhere on the page, every derived figure through `calculate`, and limits only in the closing appendix. Run the guide's two checks before you show it, and end with the closing note the guide gives.
 
 **Find the plugin's folder.** In Claude Code it is `${CLAUDE_PLUGIN_ROOT}`. In Codex, which fills in no such name, it is the folder that holds this plugin's `render/` and `vendor/` folders: two levels above a skill's `SKILL.md`, one above a command's file, normally `~/.codex/plugins/cache/bursaiq/bursaiq/<version>`. Below, `<plugin>` stands for that folder; put it in double quotes in every command, as it may hold spaces.
