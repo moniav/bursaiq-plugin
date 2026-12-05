@@ -9,10 +9,10 @@ argument-hint: <ticker, company or sector> [period, e.g. 2026-Q2]
 The request: `$ARGUMENTS`.
 It names a company (a ticker, a Hebrew or English name, or an issuer number), whose peers to compare it with, or a sector, sub-industry or peer set to compare as a whole; a period may follow, written `2026-Q2`, `2025-Q3` or `2025-FY`.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.2).
+**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.3.0).
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.2.2, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
+- If its `oldestPluginVersion` is newer than 0.3.0, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
 - Otherwise go on, without showing its reply.
 
 

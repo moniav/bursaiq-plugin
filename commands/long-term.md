@@ -9,10 +9,10 @@ argument-hint: <ticker or company> [years, e.g. 5]
 The request: `$ARGUMENTS`.
 The first word or quoted name is the company (a ticker, a Hebrew or English name, or an issuer number); a number after it, if any, limits the analysis to that many recent years.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.2).
+**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.3.0).
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.2.2, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
+- If its `oldestPluginVersion` is newer than 0.3.0, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
 - Otherwise go on, without showing its reply.
 
 

@@ -1,6 +1,6 @@
 {
   "name": "bursaiq",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Research Tel Aviv Stock Exchange filings with BursaIQ and write cited research reports. Needs an active BursaIQ account.",
   "author": {
     "name": "moniav"

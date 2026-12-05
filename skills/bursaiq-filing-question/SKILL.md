@@ -9,10 +9,10 @@ description: "Answer a question about what a Tel Aviv Stock Exchange company's f
 This skill reads Tel Aviv Stock Exchange filings through the BursaIQ connector (the MCP server `bursaiq`) and needs an active BursaIQ account.
 It holds no research guide of its own: BursaIQ serves the current guide to a signed-in, active account on every run.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.2.2).
+**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.3.0).
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.2.2, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
+- If its `oldestPluginVersion` is newer than 0.3.0, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
 - Otherwise go on, without showing its reply.
 
 1. **Get the guide.** Call `get_research_guide` with `kind` `filing_question`; if the call is refused, give its message and stop.

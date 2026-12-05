@@ -56,6 +56,7 @@ It checks the connection, that your account is active, that the plugin is curren
 Report commands save the report as Markdown, then draw its charts and print it with `render/render.mjs`, on your machine.
 It needs Node.js 18 or newer, and Google Chrome, Microsoft Edge or Chromium for the PDF; without a browser you get the HTML.
 It charts only figures the report cites, and stops on a value whose citation the report does not hold.
+The page is set as a research note in BursaIQ's own faces, which ship in `render/fonts` under the SIL Open Font License: the text in one column, the key figures and chart captions in a margin beside it.
 Hebrew reports are checked first with the bundled `hebrew-writing` skill and its checker, which needs Python 3.
 
 ## Privacy

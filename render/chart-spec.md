@@ -53,14 +53,43 @@ The renderer draws the chart in its place and keeps the table under it, on the s
 | Field | Rule |
 |---|---|
 | `id` | Letters, digits, `-` or `_`; the marker's name. Each id once. |
-| `type` | `bar` (one series), `grouped-bar` (two to six series side by side) or `line` (one to six series over time). |
+| `type` | `bar` (one series), `grouped-bar` (two to six series side by side), `line` (one to six series over time) or `waterfall` (one series: a bridge, below). |
 | `title` | The chart's title, in the report's language. |
 | `unit` | Optional: the unit and scale, as the table states them (`NIS millions`, `%`). |
 | `categories` | The labels along the chart, in order: periods for a trend, companies for peers. |
 | `series` | Each with a `name` and one entry in `values` per category, in the same order. |
 | `value` | The figure as a decimal string, exactly as the cited table prints it: `1234.5`, `1,234.5`, `-1,234.5` or `(1,234.5)`. Never a JSON number. |
 | `address` | The address the report cites the figure by: a cell address with its version (`v11/t15.r23.c2`), a fact, or the label of your own calculation as the report writes it. |
-| `null` | In place of a value the report does not have: the bar is left out and the line breaks. |
+| `null` | In place of a value the report does not have: the bar is left out and the line breaks. A waterfall takes no `null`. |
+
+### A bridge (`waterfall`)
+
+A bridge shows how one total became another, such as last year's net profit becoming this year's.
+Its categories are the starting total, then each step, then the closing total; its one series gives each as the cited table prints it, a step as the change it makes (`98.7` up, `(41.2)` down).
+
+```json
+{
+  "id": "profit-bridge",
+  "type": "waterfall",
+  "title": "Net profit, 2023 to 2024",
+  "unit": "NIS millions",
+  "categories": ["Net profit 2023", "Gross profit", "Operating expenses", "Net profit 2024"],
+  "series": [
+    {
+      "name": "Net profit",
+      "values": [
+        { "value": "102.3", "address": "v11/t15.r23.c3" },
+        { "value": "98.7", "address": "calc:bridge-gross-profit" },
+        { "value": "(41.2)", "address": "calc:bridge-opex" },
+        { "value": "159.8", "address": "v11/t15.r23.c2" }
+      ]
+    }
+  ]
+}
+```
+
+The steps must take the starting total to the closing one exactly, in decimals.
+When the filing's lines do not add up to the change, the difference is a step of its own ("other", worked out with `calculate`), shown in the table and the chart.
 
 ## Checks
 
@@ -69,7 +98,9 @@ The renderer writes nothing and exits with `[ERROR]`, naming the chart and the v
 - a value is not a decimal string;
 - a value's address does not appear in the report;
 - a value is not in the cited table under the chart (a negative may be written `-86.4` or `(86.4)`);
-- a marker has no table after it, a chart has no marker, or a marker names no chart.
+- a marker has no table after it, a chart has no marker, or a marker names no chart;
+- a margin note is not closed, or holds a chart;
+- a waterfall has fewer than three categories or a `null`, or its steps do not reach its closing total exactly.
 
 Fix the report or the spec and run it again; never add an address the report did not cite.
 
@@ -77,5 +108,34 @@ Fix the report or the spec and run it again; never add an address the report did
 
 - Bars start at zero; a line's axis fits its values.
 - Labels print each value as the spec gives it; the axis follows the report's style for negatives and thousands.
-- Colours are fixed by series order, the same in every chart: blue, orange, green, yellow, pink, dark green.
+- A chart of one series is drawn in slate with its latest period in BursaIQ's orange; its bar chart labels the latest bar and every negative one, and the table under it gives the rest.
+- A waterfall stands its starting total on the axis in slate and its closing total in orange; each step floats from where the last one ended, green up and red down, joined by a dotted line, and every bar is labelled, a rise with its `+`.
+- A chart of several series takes its colours by series order, the same in every chart: blue, orange, green, yellow, pink, dark green, and labels none of its bars.
+- The chart's title, unit and legend are set in the page's margin beside it.
 - Hebrew reports are laid out right to left; numbers keep left-to-right order everywhere.
+
+## The page
+
+The report is set as a research note (TASK-201): the text in one column, a narrow margin beside it, the BursaIQ mark and the title across the first page, and from the second page a running head with the title and the page numbers.
+The faces are BursaIQ's own, written into the page: Assistant for the text, IBM Plex Mono for the figures.
+
+- The heading (`#`) and the lines under it, before the first section, form the title block.
+- Sections (`##`) are numbered; the first section's opening paragraph is set larger, as the report's view.
+- A table of more than four columns is set across the full width; a narrower one stays in the text column.
+- The paragraphs after the report's last rule (`---`), when nothing else follows it, are its closing note, set smaller and quieter than the analysis.
+- A **margin note** puts its lines in the margin, beside the text that follows it. Write it between two comment lines:
+
+  ```markdown
+  ## תקציר
+
+  <!-- margin -->
+  | נתונים עיקריים | רבעון 2 2026 |
+  |---|---:|
+  | רווח נקי, מ' ש"ח[^np] | 1,184 |
+  | תשואה להון[^roe] | 14.2% |
+  <!-- /margin -->
+
+  ההון...
+  ```
+
+  It holds a short table, a paragraph or a list, never a chart; its figures are cited by footnote like any other.

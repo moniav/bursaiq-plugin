@@ -21,12 +21,37 @@ export const DECIMAL = /^(?:-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\((?:\d{1,3}(
 
 /** Charts take one series (bar) or a few (line, grouped bar): the palette's validated slots, in fixed order. */
 export const PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"];
-const MAX_SERIES = { bar: 1, line: PALETTE.length, "grouped-bar": PALETTE.length };
-const MIN_SERIES = { bar: 1, line: 1, "grouped-bar": 2 };
+const MAX_SERIES = { bar: 1, line: PALETTE.length, "grouped-bar": PALETTE.length, waterfall: 1 };
+const MIN_SERIES = { bar: 1, line: 1, "grouped-bar": 2, waterfall: 1 };
 
-const INK = { primary: "#0b0b0b", secondary: "#52514e", muted: "#898781", grid: "#e1e0d9", axis: "#c3c2b7", surface: "#ffffff" };
+// BursaIQ's slate inks (docs/design/DESIGN.md). A one-series chart is drawn in slate with its latest period in the
+// accent, so the eye lands on the period the report is about; a chart of several series takes the palette in order.
+const INK = { primary: "#0f172a", secondary: "#475569", muted: "#5b6779", grid: "#e2e8f0", axis: "#94a3b8", surface: "#ffffff" };
+const SINGLE = { mark: "#334155", latest: "#cf7000" };
+// A waterfall's steps: green up, red down, the design system's colours for movement, always with a sign.
+const STEP = { up: "#15803d", down: "#c81e1e" };
+const MONO = "'IBM Plex Mono', Consolas, monospace";
+/** A label that is a figure or a period (2024, 1,234.5, (86.4), Q2 2026) is set in the figures' face. */
+const FIGURE = /^[\d\s.,()%+\-/QH]+$/;
 
 /** A decimal string to a number, for chart geometry only; labels keep the string. */
+/** A decimal string as an exact scaled integer, for the bridge check: "(1,234.5)" is [-12345n, 1]. */
+export function toExact(value) {
+  const negative = value.startsWith("(") || value.startsWith("-");
+  const [whole, fraction = ""] = value.replace(/[(),-]/g, "").split(".");
+  return [(negative ? -1n : 1n) * BigInt(whole + fraction), fraction.length];
+}
+
+/** The exact sum of decimal strings, as a scaled integer and as a plain decimal string. */
+export function exactSum(values) {
+  const parts = values.map(toExact);
+  const places = Math.max(0, ...parts.map(([, p]) => p));
+  const total = parts.reduce((sum, [n, p]) => sum + n * 10n ** BigInt(places - p), 0n);
+  const digits = (total < 0n ? -total : total).toString().padStart(places + 1, "0");
+  const body = places ? `${digits.slice(0, -places)}.${digits.slice(-places)}` : digits;
+  return { total, places, text: `${total < 0n ? "-" : ""}${body}` };
+}
+
 export function toNumber(value) {
   const negative = value.startsWith("(") || value.startsWith("-");
   const digits = value.replace(/[(),-]/g, "");
@@ -49,6 +74,10 @@ const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Markdown subset: headings, paragraphs, lists, tables, block quotes, fenced code, rules; bold, italic, code, links.
 
 const CHART_MARKER = /^\s*<!--\s*chart:\s*([A-Za-z0-9_-]+)\s*-->\s*$/;
+// A margin note (TASK-201): the lines between <!-- margin --> and <!-- /margin --> go in the page's margin column,
+// beside the text that follows them; a report's key figures sit there.
+const MARGIN_OPEN = /^\s*<!--\s*margin\s*-->\s*$/;
+const MARGIN_CLOSE = /^\s*<!--\s*\/margin\s*-->\s*$/;
 const FENCE = /^\s*(```|~~~)/;
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
@@ -59,7 +88,7 @@ const isTableStart = (lines, i) => lines[i].includes("|") && i + 1 < lines.lengt
 
 const startsBlock = (lines, i) => {
   const line = lines[i];
-  return CHART_MARKER.test(line) || FENCE.test(line) || HEADING.test(line) || RULE.test(line) || /^\s*>/.test(line) || LIST_ITEM.test(line) || isTableStart(lines, i);
+  return CHART_MARKER.test(line) || MARGIN_OPEN.test(line) || FENCE.test(line) || HEADING.test(line) || RULE.test(line) || /^\s*>/.test(line) || LIST_ITEM.test(line) || isTableStart(lines, i);
 };
 
 function splitRow(line) {
@@ -92,6 +121,12 @@ export function parseBlocks(lines, offset = 0) {
       i++;
     } else if ((m = line.match(CHART_MARKER))) {
       blocks.push({ type: "chart", id: m[1], line: offset + i + 1 });
+      i++;
+    } else if (MARGIN_OPEN.test(line)) {
+      const body = [];
+      const start = i++;
+      while (i < lines.length && !MARGIN_CLOSE.test(lines[i])) body.push(lines[i++]);
+      blocks.push({ type: "margin", blocks: parseBlocks(body, offset + start + 1), line: offset + start + 1, closed: i < lines.length });
       i++;
     } else if (/^\s*<!--.*-->\s*$/.test(line)) {
       i++;
@@ -261,7 +296,9 @@ function tableHtml(block) {
   const body = block.rows
     .map((r) => `<tr>${block.header.map((_, c) => `<td${cls(c)}>${inline(r[c] ?? "")}</td>`).join("")}</tr>`)
     .join("\n");
-  return `<table>\n<thead><tr>${head}</tr></thead>\n<tbody>\n${body}\n</tbody>\n</table>`;
+  // A table of more than four columns takes the margin's width too; a narrower one stays in the text column.
+  const wide = block.header.length > 4 ? ' class="wide"' : "";
+  return `<table${wide}>\n<thead><tr>${head}</tr></thead>\n<tbody>\n${body}\n</tbody>\n</table>`;
 }
 
 function blocksHtml(blocks, charts) {
@@ -269,14 +306,19 @@ function blocksHtml(blocks, charts) {
   for (let b = 0; b < blocks.length; b++) {
     const block = blocks[b];
     switch (block.type) {
-      case "heading":
-        out.push(`<h${block.level}>${inline(block.text)}</h${block.level}>`);
+      case "heading": {
+        const n = block.number ? `<span class="sec-n">${String(block.number).padStart(2, "0")}</span>` : "";
+        out.push(`<h${block.level}>${n}${inline(block.text)}</h${block.level}>`);
         break;
+      }
       case "paragraph":
-        out.push(`<p>${inline(block.text)}</p>`);
+        out.push(`<p${block.lead ? ' class="lead"' : block.closing ? ' class="closing"' : ""}>${inline(block.text)}</p>`);
+        break;
+      case "margin":
+        out.push(`<aside class="margin-note">\n${blocksHtml(block.blocks, charts)}\n</aside>`);
         break;
       case "rule":
-        out.push("<hr>");
+        out.push(block.closing ? '<hr class="closing">' : "<hr>");
         break;
       case "code":
         out.push(`<pre dir="ltr"><code>${escapeHtml(block.text)}</code></pre>`);
@@ -295,7 +337,9 @@ function blocksHtml(blocks, charts) {
           const html = inner.length === 1 && inner[0].type === "paragraph" ? inline(inner[0].text) : blocksHtml(inner, charts);
           return `<li>${html}</li>`;
         });
-        out.push(`<${tag}${start}>\n${items.join("\n")}\n</${tag}>`);
+        // A short list stays on one page, so no item is left alone at the top of the next.
+        const keep = block.items.length <= 6 ? ' class="keep"' : "";
+        out.push(`<${tag}${start}${keep}>\n${items.join("\n")}\n</${tag}>`);
         break;
       }
       case "chart": {
@@ -329,6 +373,12 @@ export function checkSpec(markdown, blocks, spec) {
         if (bs[i + 1]?.type !== "table") errors.push(`[ERROR] chart "${bs[i].id}": the marker on line ${bs[i].line} must be followed by the chart's cited table`);
       }
       if (bs[i].type === "quote") walk(bs[i].blocks);
+      if (bs[i].type === "margin") {
+        if (!bs[i].closed) errors.push(`[ERROR] the margin note opened on line ${bs[i].line} has no <!-- /margin --> line to close it`);
+        for (const inner of bs[i].blocks) {
+          if (inner.type === "chart") errors.push(`[ERROR] chart "${inner.id}": a chart cannot sit in a margin note (line ${inner.line}); put it in the text`);
+        }
+      }
     }
   };
   walk(blocks);
@@ -341,7 +391,7 @@ export function checkSpec(markdown, blocks, spec) {
       continue;
     }
     if (charts.has(chart.id)) fail("the id is used twice in the spec");
-    if (!(chart.type in MAX_SERIES)) fail(`type must be line, bar or grouped-bar, not ${JSON.stringify(chart.type)}`);
+    if (!(chart.type in MAX_SERIES)) fail(`type must be line, bar, grouped-bar or waterfall, not ${JSON.stringify(chart.type)}`);
     if (typeof chart.title !== "string" || !chart.title.trim()) fail("needs a title");
     if (!Array.isArray(chart.categories) || chart.categories.length === 0 || !chart.categories.every((c) => typeof c === "string")) {
       fail("needs categories, a list of strings");
@@ -389,6 +439,24 @@ export function checkSpec(markdown, blocks, spec) {
       });
     }
     if (points === 0) fail("has no value to draw");
+    if (chart.type === "waterfall" && !errors.some((e) => e.startsWith(`[ERROR] chart "${name}"`))) {
+      // A bridge: the first category is the starting total, the last the closing one, and each between them a step.
+      // The steps must take the start to the end exactly; a gap is a step the report has not shown.
+      const values = chart.series[0].values;
+      if (chart.categories.length < 3) fail("a waterfall needs a starting total, at least one step and a closing total");
+      else if (values.some((p) => p === null)) fail("a waterfall has a value for every category, no null");
+      else {
+        const start = values[0].value;
+        const end = values[values.length - 1].value;
+        const reached = exactSum(values.slice(0, -1).map((p) => p.value));
+        const closing = exactSum([end]);
+        const places = Math.max(reached.places, closing.places);
+        const scaled = (x) => x.total * 10n ** BigInt(places - x.places);
+        if (scaled(reached) !== scaled(closing)) {
+          fail(`the bridge does not close: ${start} and the steps come to ${reached.text}, not ${end}; show the missing step (an "other" line worked out with calculate) or correct a figure`);
+        }
+      }
+    }
     charts.set(chart.id, chart);
   }
   for (const id of tablesAfter.keys()) if (!charts.has(id) && !errors.some((e) => e.includes(`"${id}"`))) errors.push(`[ERROR] chart "${id}": the report marks it but the spec has no such chart`);
@@ -445,13 +513,14 @@ const attr = (s) => escapeHtml(s);
 function svgText(x, y, s, { anchor = "middle", size = 11, fill = INK.muted, weight = "" } = {}) {
   const dir = HEBREW.test(s) ? ' direction="rtl" unicode-bidi="embed"' : "";
   const bold = weight ? ` font-weight="${weight}"` : "";
-  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="${size}" fill="${fill}"${bold}${dir}>${escapeHtml(s)}</text>`;
+  const face = FIGURE.test(s) ? ` font-family="${MONO}"` : "";
+  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="${size}" fill="${fill}"${face}${bold}${dir}>${escapeHtml(s)}</text>`;
 }
 
-/** A bar with 4px rounded corners at its data end, square at the baseline. */
+/** A bar with barely rounded corners at its data end (it prints crisp), square at the baseline. */
 function barPath(x, w, yBase, yEnd) {
   const h = Math.abs(yBase - yEnd);
-  const r = Math.min(4, w / 2, h);
+  const r = Math.min(1.5, w / 2, h);
   const e = yEnd;
   if (yEnd < yBase) {
     return `M${x},${yBase} V${e + r} Q${x},${e} ${x + r},${e} H${x + w - r} Q${x + w},${e} ${x + w},${e + r} V${yBase} Z`;
@@ -459,25 +528,56 @@ function barPath(x, w, yBase, yEnd) {
   return `M${x},${yBase} V${e - r} Q${x},${e} ${x + r},${e} H${x + w - r} Q${x + w},${e} ${x + w},${e - r} V${yBase} Z`;
 }
 
+/** A category label split at spaces into at most two lines that fit the width; one line when it fits. */
+function wrapLabel(label, size, width) {
+  if (textWidth(label, size) <= width || !label.includes(" ")) return [label];
+  const words = label.split(" ");
+  let best = [label];
+  let bestWidth = Infinity;
+  for (let k = 1; k < words.length; k++) {
+    const lines = [words.slice(0, k).join(" "), words.slice(k).join(" ")];
+    const widest = Math.max(...lines.map((l) => textWidth(l, size)));
+    if (widest < bestWidth) [best, bestWidth] = [lines, widest];
+  }
+  return best;
+}
+
 export function chartSvg(chart) {
-  const W = 640;
-  const H = 260;
+  // Drawn at the text column's width on an A4 page (about 125 mm), so its type prints at the size it is set.
+  const W = 480;
+  const H = 210;
   const all = chart.series.flatMap((s) => s.values.filter((p) => p !== null).map((p) => p.value));
   // Tick labels follow the report's style: thousands commas unless it prints 1234 without one, and (12) for -12 when it does.
   const style = { commas: !all.some((v) => /^[(-]?\d{4}/.test(v)), parens: all.some((v) => v.startsWith("(")) };
   const numbers = all.map(toNumber);
   const isLine = chart.type === "line";
-  const scale = valueScale(numbers, !isLine);
+  const isWaterfall = chart.type === "waterfall";
+  // A waterfall's axis holds every running total, not only the figures: a step floats from where the last one ended.
+  const running = [];
+  if (isWaterfall) {
+    let level = 0;
+    numbers.forEach((v, i) => {
+      level = i === 0 || i === numbers.length - 1 ? v : level + v;
+      running.push(level);
+    });
+  }
+  const scale = valueScale(isWaterfall ? running : numbers, !isLine);
   const tickLabels = scale.ticks.map((t) => tickLabel(t, scale.decimals, style));
-  const left = 12 + Math.max(...tickLabels.map((t) => textWidth(t, 10)));
+  const left = 12 + Math.max(...tickLabels.map((t) => textWidth(t, 11)));
   const lastLabels = isLine ? chart.series.map((s) => [...s.values].reverse().find((p) => p !== null)?.value ?? "") : [];
-  const right = isLine ? 14 + Math.max(0, ...lastLabels.map((t) => textWidth(t, 10))) : 8;
+  const right = isLine ? 14 + Math.max(0, ...lastLabels.map((t) => textWidth(t, 11))) : 8;
+  // A waterfall's categories are line items ("הוצאות מימון"), wrapped to two lines when one does not fit its band.
+  const n = chart.categories.length;
+  const catSize = n > 8 ? 10 : 11;
+  const bandGuess = (W - left - right) / n;
+  const catLines = chart.categories.map((c) => (isWaterfall ? wrapLabel(c, catSize, bandGuess - 4) : [c]));
+  const extra = Math.max(...catLines.map((l) => l.length)) - 1;
+  const SH = H + extra * 13;
   const top = 18;
-  const bottom = H - 30;
+  const bottom = SH - 30 - extra * 13;
   const x0 = left;
   const x1 = W - right;
   const y = (n) => bottom - ((n - scale.lo) / (scale.hi - scale.lo)) * (bottom - top);
-  const n = chart.categories.length;
   const band = (x1 - x0) / n;
   const cx = (i) => x0 + band * (i + 0.5);
   const parts = [];
@@ -485,20 +585,45 @@ export function chartSvg(chart) {
   for (const [i, t] of scale.ticks.entries()) {
     const ty = y(t);
     const isZero = t === 0 && scale.lo < 0;
-    parts.push(`<line x1="${x0}" x2="${x1}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${isZero ? INK.axis : INK.grid}" stroke-width="${isZero ? 1.2 : 1}"/>`);
-    parts.push(svgText(x0 - 6, ty + 3.5, tickLabels[i], { anchor: "end", size: 10 }));
+    parts.push(`<line x1="${x0}" x2="${x1}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${isZero ? INK.axis : INK.grid}" stroke-width="${isZero ? 1 : 0.75}"/>`);
+    parts.push(svgText(x0 - 6, ty + 3.5, tickLabels[i], { anchor: "end", size: 11 }));
   }
   const base = y(Math.max(scale.lo, Math.min(0, scale.hi)));
-  parts.push(`<line x1="${x0}" x2="${x1}" y1="${(isLine ? bottom : base).toFixed(1)}" y2="${(isLine ? bottom : base).toFixed(1)}" stroke="${INK.axis}" stroke-width="1.2"/>`);
-  const catSize = n > 8 ? 9 : 11;
-  chart.categories.forEach((c, i) => parts.push(svgText(cx(i), H - 10, c, { size: catSize, fill: INK.secondary })));
+  // The dark rule is zero whenever the axis holds it, in bars and lines alike; otherwise it is the plot's floor.
+  const rule = scale.lo <= 0 && scale.hi >= 0 ? base : bottom;
+  parts.push(`<line x1="${x0}" x2="${x1}" y1="${rule.toFixed(1)}" y2="${rule.toFixed(1)}" stroke="${INK.primary}" stroke-width="1"/>`);
+  catLines.forEach((lines, i) => lines.forEach((l, j) => parts.push(svgText(cx(i), bottom + 20 + j * 13, l, { size: catSize, fill: INK.secondary }))));
 
   // The tooltip names the figure, never its machine address: the report's footnotes give the source (TASK-198).
   const tip = (series, i, point) => `<title>${escapeHtml(`${series.name}, ${chart.categories[i]}: ${point.value}`)}</title>`;
 
-  if (isLine) {
+  if (isWaterfall) {
+    // The two totals stand on the axis in slate, the closing one in the accent; each step floats from the running
+    // total, green up and red down, joined to the next by a hairline. Every bar is labelled, steps with their sign.
+    const series = chart.series[0];
+    const w = band * 0.56;
+    const last = n - 1;
+    series.values.forEach((p, i) => {
+      const v = numbers[i];
+      const isTotal = i === 0 || i === last;
+      const from = isTotal ? Math.max(scale.lo, Math.min(0, scale.hi)) : running[i - 1];
+      const to = running[i];
+      const x = cx(i) - w / 2;
+      const fill = i === last ? SINGLE.latest : isTotal ? SINGLE.mark : v >= 0 ? STEP.up : STEP.down;
+      parts.push(`<path d="${barPath(x, w, y(from), y(to))}" fill="${fill}">${tip(series, i, p)}</path>`);
+      if (i < last) {
+        const ly = y(to).toFixed(1);
+        parts.push(`<line x1="${(x + w).toFixed(1)}" x2="${(cx(i + 1) - w / 2).toFixed(1)}" y1="${ly}" y2="${ly}" stroke="${INK.axis}" stroke-width="0.75" stroke-dasharray="2 2"/>`);
+      }
+      const label = isTotal || v < 0 || p.value.startsWith("+") ? p.value : `+${p.value}`;
+      const above = isTotal ? to >= 0 : v >= 0;
+      const edge = above ? Math.min(y(from), y(to)) : Math.max(y(from), y(to));
+      parts.push(svgText(cx(i), above ? edge - 6 : edge + 15, label, { size: textWidth(label, 11) > band - 2 ? 9.5 : 11, fill: INK.primary, weight: isTotal ? "600" : "" }));
+    });
+  } else if (isLine) {
+    const lineColour = (s) => (chart.series.length === 1 ? SINGLE.latest : PALETTE[s]);
     chart.series.forEach((series, s) => {
-      const colour = PALETTE[s];
+      const colour = lineColour(s);
       let path = "";
       let pen = false;
       series.values.forEach((p, i) => {
@@ -512,21 +637,24 @@ export function chartSvg(chart) {
       parts.push(`<path d="${path.trim()}" fill="none" stroke="${colour}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
     });
     chart.series.forEach((series, s) => {
-      const colour = PALETTE[s];
+      const colour = lineColour(s);
       let last = -1;
       series.values.forEach((p, i) => {
         if (p === null) return;
         last = i;
-        parts.push(`<circle cx="${cx(i).toFixed(1)}" cy="${y(toNumber(p.value)).toFixed(1)}" r="4" fill="${colour}" stroke="${INK.surface}" stroke-width="2">${tip(series, i, p)}</circle>`);
+        parts.push(`<circle cx="${cx(i).toFixed(1)}" cy="${y(toNumber(p.value)).toFixed(1)}" r="3" fill="${colour}" stroke="${INK.surface}" stroke-width="1.5">${tip(series, i, p)}</circle>`);
       });
       const p = series.values[last];
-      parts.push(svgText(cx(last) + 8, y(toNumber(p.value)) + 3.5, p.value, { anchor: "start", size: 10, fill: INK.primary }));
+      parts.push(svgText(cx(last) + 7, y(toNumber(p.value)) + 3.5, p.value, { anchor: "start", size: 11, fill: INK.primary, weight: "600" }));
     });
   } else {
     const k = chart.series.length;
-    const gap = 2;
-    const group = band * (k === 1 ? 0.56 : 0.76);
+    const gap = 1.5;
+    const group = band * (k === 1 ? 0.5 : 0.74);
     const w = (group - gap * (k - 1)) / k;
+    const lastIndex = Math.max(...chart.series.map((s) => s.values.findLastIndex((p) => p !== null)));
+    // The figures are in the table under the chart; a one-series chart labels its latest bar and every loss, the
+    // exceptions a reader looks for, and a chart of several series labels none.
     const labels = [];
     let fits = true;
     chart.series.forEach((series, s) => {
@@ -535,26 +663,29 @@ export function chartSvg(chart) {
         const x = cx(i) - group / 2 + s * (w + gap);
         const v = toNumber(p.value);
         const end = y(v);
-        parts.push(`<path d="${barPath(x, w, base, end)}" fill="${PALETTE[s]}">${tip(series, i, p)}</path>`);
-        if (textWidth(p.value, 10) > w + gap + (k === 1 ? band - group : 0) - 2) fits = false;
-        labels.push(svgText(x + w / 2, v < 0 ? end + 12 : end - 5, p.value, { size: 10, fill: INK.primary }));
+        const fill = k > 1 ? PALETTE[s] : i === lastIndex ? SINGLE.latest : SINGLE.mark;
+        parts.push(`<path d="${barPath(x, w, base, end)}" fill="${fill}">${tip(series, i, p)}</path>`);
+        if (k > 1 || (i !== lastIndex && v >= 0)) return;
+        if (textWidth(p.value, 11) > band - 2) fits = false;
+        labels.push(svgText(x + w / 2, v < 0 ? end + 12 : end - 5, p.value, { size: 11, fill: INK.primary, weight: i === lastIndex ? "600" : "" }));
       });
     });
     if (fits) parts.push(...labels);
   }
 
-  return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${attr(chart.title)}" direction="ltr" font-family="inherit">\n${parts.join("\n")}\n</svg>`;
+  return `<svg class="chart-svg" viewBox="0 0 ${W} ${SH}" width="${W}" height="${SH}" role="img" aria-label="${attr(chart.title)}" direction="ltr" font-family="inherit">\n${parts.join("\n")}\n</svg>`;
 }
 
 function chartHtml(chart) {
-  const unit = chart.unit ? ` <span class="chart-unit">(${inline(chart.unit)})</span>` : "";
+  const unit = chart.unit ? ` <span class="chart-unit">${inline(chart.unit)}</span>` : "";
   const legend =
     chart.series.length > 1
       ? `<ul class="legend">${chart.series
           .map((s, i) => `<li><span class="swatch${chart.type === "line" ? " line" : ""}" style="background:${PALETTE[i]}"></span>${inline(s.name)}</li>`)
           .join("")}</ul>`
       : "";
-  return `<figure class="chart" id="chart-${attr(chart.id)}">\n<figcaption><span class="chart-title">${inline(chart.title)}</span>${unit}</figcaption>\n${legend}\n${chartSvg(chart)}\n</figure>`;
+  // The caption, its unit and the legend sit in the margin beside the chart (TASK-201).
+  return `<figure class="chart" id="chart-${attr(chart.id)}">\n<figcaption><span class="chart-title">${inline(chart.title)}</span>${unit}${legend}</figcaption>\n${chartSvg(chart)}\n</figure>`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -570,7 +701,28 @@ export function renderReport(markdown, spec, { dir } = {}) {
   notes.texts = texts;
   notes.order = [];
   notes.missing = [];
-  const body = blocksHtml(blocks, charts);
+  // The report's sections are numbered, and the opening paragraph of the first one is set as its lead. What comes
+  // before the first section (the title and the line under it) is the title block, across the full width.
+  let section = 0;
+  for (const block of blocks) {
+    if (block.type === "heading" && block.level === 2) block.number = ++section;
+    else if (section === 1 && block.type === "paragraph" && !blocks.some((b) => b.lead)) block.lead = true;
+  }
+  // The closing note the guides ask for (that an AI app wrote the report, that it is not advice): the paragraphs after
+  // the report's last rule, when only paragraphs follow it. It is set apart from the analysis as a quieter note.
+  const lastRule = blocks.findLastIndex((b) => b.type === "rule");
+  const tail = blocks.slice(lastRule + 1);
+  if (lastRule >= 0 && tail.length > 0 && tail.every((b) => b.type === "paragraph")) {
+    for (const block of [blocks[lastRule], ...tail]) block.closing = true;
+  }
+  const firstSection = blocks.findIndex((b) => b.type === "heading" && b.level === 2);
+  const opening = firstSection < 0 ? blocks : blocks.slice(0, firstSection);
+  const rest = firstSection < 0 ? [] : blocks.slice(firstSection);
+  const body = [
+    '<div class="masthead"><span class="brand"><span class="mark" aria-hidden="true"></span>BursaIQ</span></div>',
+    `<header class="title-block">\n${blocksHtml(opening, charts)}\n</header>`,
+    blocksHtml(rest, charts),
+  ].join("\n");
   if (notes.missing.length) {
     return { errors: notes.missing.map((id) => `[ERROR] footnote [^${id}] is cited but has no definition ("[^${id}]: source" on its own line)`) };
   }
@@ -578,6 +730,7 @@ export function renderReport(markdown, spec, { dir } = {}) {
   const heading = blocks.find((b) => b.type === "heading");
   const title = heading ? plain(heading.text) : "Report";
   const css = readFileSync(join(HERE, "report.css"), "utf8");
+  const faces = fontFaces();
   const html = [
     "<!doctype html>",
     `<html lang="${rtl ? "he" : "en"}" dir="${rtl ? "rtl" : "ltr"}">`,
@@ -585,7 +738,7 @@ export function renderReport(markdown, spec, { dir } = {}) {
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escapeHtml(title)}</title>`,
-    `<style>\n${css}\n</style>`,
+    `<style>\n${faces}\n${css}\n${pageCss(title, rtl)}\n</style>`,
     "</head>",
     "<body>",
     '<main class="report">',
@@ -596,7 +749,43 @@ export function renderReport(markdown, spec, { dir } = {}) {
     "</html>",
     "",
   ].join("\n");
-  return { errors: [], html, charts: charts.size, rtl };
+  return { errors: [], html, charts: charts.size, rtl, fonts: faces !== "" };
+}
+
+// The page's faces, BursaIQ's own (docs/design/DESIGN.md): Assistant for the text and IBM Plex Mono for the figures,
+// both SIL OFL 1.1. They are written into the page, so the HTML and the PDF look the same on any machine, offline.
+// The plugin ships them in render/fonts; in the BursaIQ repository they are the web app's own files.
+const FONT_DIRS = [join(HERE, "fonts"), join(HERE, "..", "..", "web", "app", "fonts")];
+const FONTS = [
+  ["Assistant", "assistant-hebrew-latin.woff2", "200 800"],
+  ["IBM Plex Mono", "ibm-plex-mono-400-latin.woff2", "400"],
+  ["IBM Plex Mono", "ibm-plex-mono-500-latin.woff2", "500"],
+  ["IBM Plex Mono", "ibm-plex-mono-600-latin.woff2", "600"],
+];
+export const FONT_FILES = FONTS.map(([, file]) => file);
+
+function fontFaces() {
+  const dir = FONT_DIRS.find((d) => FONTS.every(([, file]) => existsSync(join(d, file))));
+  if (!dir) return "";
+  return FONTS.map(([family, file, weight]) => {
+    const data = readFileSync(join(dir, file)).toString("base64");
+    return `@font-face { font-family: "${family}"; src: url(data:font/woff2;base64,${data}) format("woff2"); font-weight: ${weight}; font-style: normal; font-display: block; }`;
+  }).join("\n");
+}
+
+/** The running head (BursaIQ and the report's title) and the page number, from the second page on. */
+function pageCss(title, rtl) {
+  const quoted = `"${title.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ")}"`;
+  const [start, end] = rtl ? ["right", "left"] : ["left", "right"];
+  const box = `font-family: "Assistant", sans-serif; font-size: 7.5pt; color: #5b6779; direction: ${rtl ? "rtl" : "ltr"};`;
+  return [
+    "@page {",
+    `  @top-${start} { content: "BursaIQ"; ${box} font-weight: 800; color: #0f172a; vertical-align: bottom; padding-bottom: 5mm; }`,
+    `  @top-${end} { content: ${quoted}; ${box} vertical-align: bottom; padding-bottom: 5mm; }`,
+    `  @bottom-${end} { content: counter(page) " / " counter(pages); ${box} font-family: "IBM Plex Mono", monospace; direction: ltr; vertical-align: top; padding-top: 5mm; }`,
+    "}",
+    `@page :first { @top-${start} { content: none; } @top-${end} { content: none; } }`,
+  ].join("\n");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -714,6 +903,7 @@ export function main(argv, { env = process.env, log = console.log, error = conso
   const pdfPath = join(dirname(htmlPath), `${basename(htmlPath, extname(htmlPath))}.pdf`);
   writeFileSync(htmlPath, result.html);
   log(`[OK] HTML written: ${htmlPath} (${result.charts} chart${result.charts === 1 ? "" : "s"}, ${result.rtl ? "right to left" : "left to right"})`);
+  if (!result.fonts) log(`[WARN] the fonts were not found beside the renderer (fonts/${FONT_FILES[0]}); the page uses the system's fonts`);
   const browser = findBrowser({ env });
   if (!browser) {
     log("[WARN] no browser found, PDF not made");

@@ -14,6 +14,12 @@ These files carry no banner of their own:
 - `.mcp.json`
 - `LICENSE`
 - `assets/icon.png`
+- `render/fonts/OFL-IBMPlexMono.txt`
+- `render/fonts/OFL.txt`
+- `render/fonts/assistant-hebrew-latin.woff2`
+- `render/fonts/ibm-plex-mono-400-latin.woff2`
+- `render/fonts/ibm-plex-mono-500-latin.woff2`
+- `render/fonts/ibm-plex-mono-600-latin.woff2`
 - `vendor/hebrew-writing/LICENSE`
 - `vendor/hebrew-writing/PINNED`
 - `vendor/hebrew-writing/THIRD_PARTY_NOTICES.md`
