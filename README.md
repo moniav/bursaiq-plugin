@@ -51,13 +51,39 @@ It checks the connection, that your account is active, that the plugin is curren
 | `bursaiq-long-term-analysis` | ניתוח לטווח ארוך |
 | `bursaiq-sector-comparison` | השוואת ענף ומתחרים |
 
+## How a report run works
+
+```mermaid
+flowchart LR
+    A["Your request<br/>/bursaiq:report LUMI"] --> B["BursaIQ checks<br/>your account and<br/>serves the guide"]
+    B --> C["Your AI tool reads<br/>the filings: every<br/>figure with its source"]
+    C --> D["It writes the report<br/>and checks each<br/>figure and citation"]
+    D --> E["Charts, HTML and PDF<br/>drawn on your machine"]
+```
+
+BursaIQ serves the guide and the filings' figures; your AI tool writes the report, and the report never leaves your machine.
+A run ends with the paths of the files written and, when something went wrong in the tools, a short list of it.
+
+```mermaid
+flowchart TD
+    Q{"Is the report<br/>in Hebrew?"} -->|yes| H["Hebrew writing rules<br/>read before writing"]
+    Q -->|no| W["Report written"]
+    H --> W
+    W --> K["Checks: one pass,<br/>then a second look<br/>at what changed"]
+    K --> R{"Node.js 18+?"}
+    R -->|no| M["Markdown only"]
+    R -->|yes| S{"Chrome, Edge<br/>or Chromium?"}
+    S -->|no| T["Markdown and HTML"]
+    S -->|yes| P["Markdown, HTML<br/>and PDF"]
+```
+
 ## Charts and PDF
 
 Report commands save the report as Markdown, then draw its charts and print it with `render/render.mjs`, on your machine.
 It needs Node.js 18 or newer, and Google Chrome, Microsoft Edge or Chromium for the PDF; without a browser you get the HTML.
 It charts only figures the report cites, and stops on a value whose citation the report does not hold.
 The page is set as a research note in BursaIQ's own faces, which ship in `render/fonts` under the SIL Open Font License: the text in one column, the key figures and chart captions in a margin beside it.
-Hebrew reports are checked first with the bundled `hebrew-writing` skill and its checker, which needs Python 3.
+Hebrew reports are written by the bundled `hebrew-writing` skill's rules and then checked with its checker, which needs Python 3.
 
 ## Privacy
 

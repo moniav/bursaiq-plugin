@@ -9,25 +9,27 @@ argument-hint: <ticker or company> [years, e.g. 5]
 The request: `$ARGUMENTS`.
 The first word or quoted name is the company (a ticker, a Hebrew or English name, or an issuer number); a number after it, if any, limits the analysis to that many recent years.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.3.0).
+**The guide call checks the account.** This is BursaIQ plugin version 0.4.0: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
-- If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.3.0, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
-- Otherwise go on, without showing its reply.
+- If the call is refused, give its message as it is and stop, since without the guide there is nothing to work from. The message names the fix: the account page for a suspended account or an unconfirmed email, the update command for a plugin that is too old. For any other refusal, tell the user to run `/bursaiq:init`.
+- The reply's `requestsPerMinute` is the real limit on this connection. Plan the reads around it: independent reads may run side by side within it, and after a refusal for too many requests, wait the time it names and go on rather than stop.
 
 
-1. **Get the guide.** Call `get_research_guide` with `kind` `long_term_analysis`; if the call is refused, give its message and stop. Follow it for everything below; it replaces anything you remember about BursaIQ, and you fetch it again on every run.
+1. **Get the guide.** Call `get_research_guide` with `kind` `long_term_analysis` and `pluginVersion` `0.4.0`. Work from it for everything below: it is the current statement of how BursaIQ's reads behave and what the report must hold, it changes on the server without a plugin release, and where it differs from what you remember about BursaIQ, the guide is right.
 2. **Fix the company.** Call `find_companies`. When nothing matches, say so and stop. When more than one company could be meant, list them (name, ticker, sector) and ask which one; read no figure until the user answers.
-3. **Read the industry's measures and template.** Call `get_research_guide` with `kind` `industry`, the company's industry and `report` `long_term_analysis`, and follow its report template for a long-term analysis.
+3. **Read the industry's measures and template.** Call `get_research_guide` with `kind` `industry`, the company's industry and `report` `long_term_analysis`, with the same `pluginVersion`, and follow its report template for a long-term analysis.
 4. **Fix the horizon** from `list_filings`, as the guide says: every annual period held, or the last N years asked for, named under the report's heading. With one year held, say the horizon is one year and describe no trend.
-5. **Write the analysis** as the guide describes, in the language of the request (Hebrew when the request is in Hebrew): every section the guide requires and the industry template's sections, every year held in every series, and the years that could not be read named in the appendix. Write it as a senior analyst writes for institutional investors, as the guide's presentation rules say: the view first, every figure explained and set in context, every figure cited by footnote, no address, identifier or tool name anywhere on the page, every derived figure through `calculate`, and limits only in the closing appendix. Run the guide's two checks before you show it, and end with the closing note the guide gives.
+5. **Write the analysis** as the guide describes, in the language of the request (Hebrew when the request is in Hebrew): every section the guide requires and the industry template's sections, every year held in every series, and the years that could not be read named in the appendix. For a Hebrew report, read the Hebrew rules named below before the first section. The guide's presentation rules, its checks and its closing note apply as it states them.
 
 **Find the plugin's folder.** In Claude Code it is `${CLAUDE_PLUGIN_ROOT}`. In Codex, which fills in no such name, it is the folder that holds this plugin's `render/` and `vendor/` folders: two levels above a skill's `SKILL.md`, one above a command's file, normally `~/.codex/plugins/cache/bursaiq/bursaiq/<version>`. Below, `<plugin>` stands for that folder; put it in double quotes in every command, as it may hold spaces.
 
-**Check the Hebrew.** Skip this step when the report is not in Hebrew.
-- Read `<plugin>/vendor/hebrew-writing/SKILL.md`, then its `references/learned-rules.md` and `references/formal-documents.md`, and copyedit the report by them. This copy holds only those two references: skip the others the skill names.
+**Read the Hebrew rules before you write.** Skip this step when the report is not in Hebrew.
+Before the first section, read `<plugin>/vendor/hebrew-writing/SKILL.md`, then its `references/learned-rules.md` and `references/formal-documents.md`, and write the report by them from the start: a draft written by the rules needs no copyediting pass afterwards. This copy holds only those two references: skip the others the skill names.
+
+**Check the Hebrew.** Skip this step when the report is not in Hebrew. It is one mechanical check of the finished report.
 - Find Python 3: try `python3 --version`, then `python --version`, then `py -3 --version`, and use the first that prints Python 3.8 or newer.
-- With Python, run `<python> "<plugin>/vendor/hebrew-writing/scripts/check_hebrew.py" "<report>.md"` with the environment variable `PYTHONIOENCODING` set to `utf-8` (in a POSIX shell, put `PYTHONIOENCODING=utf-8 ` before the command). Fix every `[FIX]` line and apply every `[HOUSE]` line; read each `[LOOK]` line and change the text only when the rule applies. Run it again until no `[FIX]` or `[HOUSE]` is left but those on a figure, a citation, an address or a quotation, which you never change to satisfy the checker.
+- With Python, run `<python> "<plugin>/vendor/hebrew-writing/scripts/check_hebrew.py" "<report>.md"` with the environment variable `PYTHONIOENCODING` set to `utf-8` (in a POSIX shell, put `PYTHONIOENCODING=utf-8 ` before the command). Fix every `[FIX]` line and apply every `[HOUSE]` line; read each `[LOOK]` line and change the text only when the rule applies. A line about a figure, a citation, an address or a quotation stays as it is: the filing's text outranks the checker.
+- Run it at most three times. Name in your reply what is still flagged after the third run, and go on to the render.
 - Without Python, say so in your reply ("Hebrew check skipped: Python 3 was not found; `/bursaiq:init` explains how to install it") and go on.
 
 **Render the report.**
@@ -37,4 +39,6 @@ The first word or quoted name is the company (a ticker, a Hebrew or English name
 - `[WARN] no browser found, PDF not made`: tell the user the HTML is saved, and that installing Google Chrome, Microsoft Edge or Chromium, or printing the HTML to PDF from any browser, gives the PDF.
 - `node` not found, or older than version 18: say that charts and PDF need Node.js 18 or newer (`/bursaiq:init` checks it), and give the Markdown as the report.
 - End with the paths of the files written: the Markdown, the HTML and the PDF.
+
+**Say what got in the way.** BursaIQ does not see this session, so your reply is the only place a fault in the tools can surface. After the paths, list briefly anything that went wrong and was not the user's doing: a BursaIQ tool that failed or answered differently from what the guide describes, a guide line that contradicts another or the filing, a checker or renderer line that was wrong. Leave the list out when there is nothing to report.
 

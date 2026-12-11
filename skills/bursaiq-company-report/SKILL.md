@@ -9,13 +9,34 @@ description: "Write a full analyst report on one Tel Aviv Stock Exchange company
 This skill reads Tel Aviv Stock Exchange filings through the BursaIQ connector (the MCP server `bursaiq`) and needs an active BursaIQ account.
 It holds no research guide of its own: BursaIQ serves the current guide to a signed-in, active account on every run.
 
-**First, check the account.** Before anything else, call `get_account` (this is BursaIQ plugin version 0.3.0).
+**The guide call checks the account.** This is BursaIQ plugin version 0.4.0: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
-- If it returns an error, give its message as it is (for a suspended account or an unconfirmed email it names the account page), tell the user to run `/bursaiq:init`, and stop.
-- If its `oldestPluginVersion` is newer than 0.3.0, say that this BursaIQ plugin is too old and must be updated (in Claude Code `/plugin marketplace update bursaiq`, in Codex `codex plugin marketplace upgrade bursaiq`), and stop.
-- Otherwise go on, without showing its reply.
+- If the call is refused, give its message as it is and stop, since without the guide there is nothing to work from. The message names the fix: the account page for a suspended account or an unconfirmed email, the update command for a plugin that is too old. For any other refusal, tell the user to run `/bursaiq:init`.
+- The reply's `requestsPerMinute` is the real limit on this connection. Plan the reads around it: independent reads may run side by side within it, and after a refusal for too many requests, wait the time it names and go on rather than stop.
 
-1. **Get the guide.** Call `get_research_guide` with `kind` `company_report`; if the call is refused, give its message and stop.
-2. **Follow the guide.** Do exactly what it says, in its order, for every figure; it replaces anything you remember about BursaIQ.
-   Never answer from memory, and never reuse a guide from an earlier session: fetch it again.
-3. **Read the industry's measures.** After finding the company, call `get_research_guide` with `kind` `industry` and the company's industry before reading any figure (without an `industry`, the reply maps every TASE sector to its industry).
+1. **Get the guide.** Call `get_research_guide` with `kind` `company_report` and `pluginVersion` `0.4.0`.
+2. **Work from the guide.** It says what the finished work must hold and how BursaIQ's reads behave, so that a reader can trace every figure to the filing line it was read from. It changes on the server without a plugin release: fetch it on every run rather than reuse an earlier session's copy, and where it differs from what you remember about BursaIQ, the guide is right. Keep the order it gives for the reads; how you organise the rest of the work is yours. A figure you remember but did not read in this session has no source: read it or leave it out.
+3. **Read the industry's measures before the first figure.** After finding the company, call `get_research_guide` with `kind` `industry`, the company's industry and the same `pluginVersion` (without an `industry`, the reply maps every TASE sector to its industry). It says which measure a question means in that industry and which measures do not apply, which decides what to read.
+
+**A file, charts or a PDF, when asked for.** When the user asks for the report as a file, with charts or as a PDF, the steps below apply, the Hebrew ones included. Otherwise give the report in your reply and skip them.
+
+**Find the plugin's folder.** In Claude Code it is `${CLAUDE_PLUGIN_ROOT}`. In Codex, which fills in no such name, it is the folder that holds this plugin's `render/` and `vendor/` folders: two levels above a skill's `SKILL.md`, one above a command's file, normally `~/.codex/plugins/cache/bursaiq/bursaiq/<version>`. Below, `<plugin>` stands for that folder; put it in double quotes in every command, as it may hold spaces.
+
+**Read the Hebrew rules before you write.** Skip this step when the report is not in Hebrew.
+Before the first section, read `<plugin>/vendor/hebrew-writing/SKILL.md`, then its `references/learned-rules.md` and `references/formal-documents.md`, and write the report by them from the start: a draft written by the rules needs no copyediting pass afterwards. This copy holds only those two references: skip the others the skill names.
+
+**Check the Hebrew.** Skip this step when the report is not in Hebrew. It is one mechanical check of the finished report.
+- Find Python 3: try `python3 --version`, then `python --version`, then `py -3 --version`, and use the first that prints Python 3.8 or newer.
+- With Python, run `<python> "<plugin>/vendor/hebrew-writing/scripts/check_hebrew.py" "<report>.md"` with the environment variable `PYTHONIOENCODING` set to `utf-8` (in a POSIX shell, put `PYTHONIOENCODING=utf-8 ` before the command). Fix every `[FIX]` line and apply every `[HOUSE]` line; read each `[LOOK]` line and change the text only when the rule applies. A line about a figure, a citation, an address or a quotation stays as it is: the filing's text outranks the checker.
+- Run it at most three times. Name in your reply what is still flagged after the third run, and go on to the render.
+- Without Python, say so in your reply ("Hebrew check skipped: Python 3 was not found; `/bursaiq:init` explains how to install it") and go on.
+
+**Render the report.**
+- Save the report as `<report>.md` in the user's working folder. Put `<!-- chart: <id> -->` on its own line directly before each chart's cited table, and write the charts to `<report>.charts.json` as `<plugin>/render/chart-spec.md` describes: only figures the report cites, each value the decimal string the table prints, with the address the report cites it by (in the hidden comment of the footnote on its table).
+- Run `node "<plugin>/render/render.mjs" "<report>.md" --charts "<report>.charts.json"`. Without charts, leave out `--charts` and its file.
+- `[ERROR]` lines mean nothing was written: correct what each line names (a value copied wrongly, a missing marker or table, a footnote cited without its line at the end) and run it again. Never add an address the report does not cite. After three failed runs, take the failing chart out of the spec and its marker out of the report, and say why.
+- `[WARN] no browser found, PDF not made`: tell the user the HTML is saved, and that installing Google Chrome, Microsoft Edge or Chromium, or printing the HTML to PDF from any browser, gives the PDF.
+- `node` not found, or older than version 18: say that charts and PDF need Node.js 18 or newer (`/bursaiq:init` checks it), and give the Markdown as the report.
+- End with the paths of the files written: the Markdown, the HTML and the PDF.
+
+**Say what got in the way.** BursaIQ does not see this session, so your reply is the only place a fault in the tools can surface. After the paths, list briefly anything that went wrong and was not the user's doing: a BursaIQ tool that failed or answered differently from what the guide describes, a guide line that contradicts another or the filing, a checker or renderer line that was wrong. Leave the list out when there is nothing to report.
