@@ -9,13 +9,13 @@ argument-hint: <ticker, company or sector> [period, e.g. 2026-Q2]
 The request: `$ARGUMENTS`.
 It names a company (a ticker, a Hebrew or English name, or an issuer number), whose peers to compare it with, or a sector, sub-industry or peer set to compare as a whole; a period may follow, written `2026-Q2`, `2025-Q3` or `2025-FY`.
 
-**The guide call checks the account.** This is BursaIQ plugin version 0.4.0: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
+**The guide call checks the account.** This is BursaIQ plugin version 0.4.1: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If the call is refused, give its message as it is and stop, since without the guide there is nothing to work from. The message names the fix: the account page for a suspended account or an unconfirmed email, the update command for a plugin that is too old. For any other refusal, tell the user to run `/bursaiq:init`.
 - The reply's `requestsPerMinute` is the real limit on this connection. Plan the reads around it: independent reads may run side by side within it, and after a refusal for too many requests, wait the time it names and go on rather than stop.
 
 
-1. **Get the guide.** Call `get_research_guide` with `kind` `sector_comparison` and `pluginVersion` `0.4.0`. Work from it for everything below: it is the current statement of how BursaIQ's reads behave and what the report must hold, it changes on the server without a plugin release, and where it differs from what you remember about BursaIQ, the guide is right.
+1. **Get the guide.** Call `get_research_guide` with `kind` `sector_comparison` and `pluginVersion` `0.4.1`. Work from it for everything below: it is the current statement of how BursaIQ's reads behave and what the report must hold, it changes on the server without a plugin release, and where it differs from what you remember about BursaIQ, the guide is right.
 2. **Fix the group.**
    - For a company: call `find_companies`. When nothing matches, say so and stop; when more than one company could be meant, list them and ask, reading no figure until the user answers. The group is the company's own sector or peer set, and the company is the target.
    - For a sector: call `list_sectors` and take the group the request names. When none matches, list the sectors and ask; when two could be meant, ask.

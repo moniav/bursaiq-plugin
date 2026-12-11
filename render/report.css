@@ -585,15 +585,29 @@ thead sup.fn a {
   color: var(--muted);
 }
 
+/* The number is set inside the item, hanging in its own space: an outside marker in a column of the list is cut at the
+   column's edge, so 10 printed as "0". */
 .footnotes li {
-  margin-inline-start: 5mm;
+  list-style: none;
+  counter-increment: footnote;
+  padding-inline-start: 7mm;
+  text-indent: -7mm;
   margin-bottom: 1.2mm;
   break-inside: avoid;
 }
 
-.footnotes li::marker {
-  content: counter(list-item) "  ";
-  font-size: 1em;
+.footnotes ol {
+  counter-reset: footnote;
+}
+
+.footnotes li::before {
+  content: counter(footnote);
+  display: inline-block;
+  width: 7mm;
+  text-indent: 0;
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--accent-ink);
 }
 
 /* On a screen: the same A4 sheet on a desk. */

@@ -212,14 +212,23 @@ const FOOTNOTE_DEF = /^\[\^([^\]\s]+)\]:\s?(.*)$/;
 // The footnotes of the report being rendered: their texts by id, and the ids in the order the page first cites them.
 const notes = { texts: new Map(), order: [], missing: [] };
 
-function footnoteRef(id) {
+// A run of references side by side (`[^a][^b]`) is one mark whose numbers a comma keeps apart: as separate marks
+// they would print as one number ("12").
+const FOOTNOTE_RUN = /(?:\[\^[^\]\s]+\](?!:))+/g;
+
+function footnoteLink(id) {
   if (!notes.texts.has(id)) {
     if (!notes.missing.includes(id)) notes.missing.push(id);
     return "";
   }
   if (!notes.order.includes(id)) notes.order.push(id);
   const n = notes.order.indexOf(id) + 1;
-  return `<sup class="fn"><a href="#fn-${n}">${n}</a></sup>`;
+  return `<a href="#fn-${n}">${n}</a>`;
+}
+
+function footnoteRef(run) {
+  const links = [...run.matchAll(FOOTNOTE_REF)].map(([, id]) => footnoteLink(id)).filter(Boolean);
+  return links.length ? `<sup class="fn">${links.join(",")}</sup>` : "";
 }
 
 /**
@@ -263,7 +272,7 @@ export function inline(text) {
     return `${key}`;
   };
   // A comment inside a line is the writer's note (a footnote keeps its machine address there): never on the page.
-  let s = text.replace(COMMENT, "").replace(FOOTNOTE_REF, (_, id) => hold(footnoteRef(id)));
+  let s = text.replace(COMMENT, "").replace(FOOTNOTE_RUN, (run) => hold(footnoteRef(run)));
   s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, __, code) => hold(`<code dir="ltr">${escapeHtml(code.trim())}</code>`));
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => hold(`<a href="${escapeHtml(url)}">${inline(label)}</a>`));
   s = escapeHtml(s);
@@ -510,11 +519,12 @@ const textWidth = (s, size) => [...s].length * size * 0.58;
 const attr = (s) => escapeHtml(s);
 
 /** A text element; Hebrew text runs right to left inside the left-to-right chart. */
-function svgText(x, y, s, { anchor = "middle", size = 11, fill = INK.muted, weight = "" } = {}) {
+function svgText(x, y, s, { anchor = "middle", size = 11, fill = INK.muted, weight = "", angle = 0 } = {}) {
   const dir = HEBREW.test(s) ? ' direction="rtl" unicode-bidi="embed"' : "";
   const bold = weight ? ` font-weight="${weight}"` : "";
   const face = FIGURE.test(s) ? ` font-family="${MONO}"` : "";
-  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="${size}" fill="${fill}"${face}${bold}${dir}>${escapeHtml(s)}</text>`;
+  const turn = angle ? ` transform="rotate(${angle} ${x.toFixed(1)} ${y.toFixed(1)})"` : "";
+  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="${size}" fill="${fill}"${face}${bold}${dir}${turn}>${escapeHtml(s)}</text>`;
 }
 
 /** A bar with barely rounded corners at its data end (it prints crisp), square at the baseline. */
@@ -566,15 +576,28 @@ export function chartSvg(chart) {
   const left = 12 + Math.max(...tickLabels.map((t) => textWidth(t, 11)));
   const lastLabels = isLine ? chart.series.map((s) => [...s.values].reverse().find((p) => p !== null)?.value ?? "") : [];
   const right = isLine ? 14 + Math.max(0, ...lastLabels.map((t) => textWidth(t, 11))) : 8;
-  // A waterfall's categories are line items ("הוצאות מימון"), wrapped to two lines when one does not fit its band.
+  // A category label that does not fit its band wraps to two lines: a waterfall's line items ("הוצאות מימון"), and
+  // ten quarters side by side ("Q1 2024"), which on one line each would run together.
   const n = chart.categories.length;
-  const catSize = n > 8 ? 10 : 11;
+  // A label that fits neither on one line nor on two (a single long word) first gets smaller type, down to 9, and then
+  // all labels are set at an angle, each whole on one line, so none runs into its neighbour.
   const bandGuess = (W - left - right) / n;
-  const catLines = chart.categories.map((c) => (isWaterfall ? wrapLabel(c, catSize, bandGuess - 4) : [c]));
-  const extra = Math.max(...catLines.map((l) => l.length)) - 1;
-  const SH = H + extra * 13;
+  let catSize = n > 8 ? 10 : 11;
+  let catLines = chart.categories.map((c) => wrapLabel(c, catSize, bandGuess - 4));
+  const fits = () => catLines.every((lines) => lines.every((l) => textWidth(l, catSize) <= bandGuess - 4));
+  while (!fits() && catSize > 9) {
+    catSize -= 0.5;
+    catLines = chart.categories.map((c) => wrapLabel(c, catSize, bandGuess - 4));
+  }
+  const angled = !fits();
+  if (angled) catLines = chart.categories.map((c) => [c]);
+  const ANGLE = -35;
+  const extra = angled
+    ? Math.max(0, Math.max(...chart.categories.map((c) => textWidth(c, catSize))) * Math.sin((-ANGLE * Math.PI) / 180) - 6)
+    : (Math.max(...catLines.map((l) => l.length)) - 1) * 13;
+  const SH = H + extra;
   const top = 18;
-  const bottom = SH - 30 - extra * 13;
+  const bottom = SH - 30 - extra;
   const x0 = left;
   const x1 = W - right;
   const y = (n) => bottom - ((n - scale.lo) / (scale.hi - scale.lo)) * (bottom - top);
@@ -592,7 +615,14 @@ export function chartSvg(chart) {
   // The dark rule is zero whenever the axis holds it, in bars and lines alike; otherwise it is the plot's floor.
   const rule = scale.lo <= 0 && scale.hi >= 0 ? base : bottom;
   parts.push(`<line x1="${x0}" x2="${x1}" y1="${rule.toFixed(1)}" y2="${rule.toFixed(1)}" stroke="${INK.primary}" stroke-width="1"/>`);
-  catLines.forEach((lines, i) => lines.forEach((l, j) => parts.push(svgText(cx(i), bottom + 20 + j * 13, l, { size: catSize, fill: INK.secondary }))));
+  if (angled) {
+    // The label's far end sits under its bar: `end` of a left-to-right label, `start` of a right-to-left one (Hebrew).
+    catLines.forEach(([l], i) =>
+      parts.push(svgText(cx(i) + 3, bottom + 14, l, { anchor: HEBREW.test(l) ? "start" : "end", size: catSize, fill: INK.secondary, angle: ANGLE })),
+    );
+  } else {
+    catLines.forEach((lines, i) => lines.forEach((l, j) => parts.push(svgText(cx(i), bottom + 20 + j * 13, l, { size: catSize, fill: INK.secondary }))));
+  }
 
   // The tooltip names the figure, never its machine address: the report's footnotes give the source (TASK-198).
   const tip = (series, i, point) => `<title>${escapeHtml(`${series.name}, ${chart.categories[i]}: ${point.value}`)}</title>`;

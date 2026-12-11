@@ -9,13 +9,13 @@ argument-hint: <ticker or company> [years, e.g. 5]
 The request: `$ARGUMENTS`.
 The first word or quoted name is the company (a ticker, a Hebrew or English name, or an issuer number); a number after it, if any, limits the analysis to that many recent years.
 
-**The guide call checks the account.** This is BursaIQ plugin version 0.4.0: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
+**The guide call checks the account.** This is BursaIQ plugin version 0.4.1: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If the call is refused, give its message as it is and stop, since without the guide there is nothing to work from. The message names the fix: the account page for a suspended account or an unconfirmed email, the update command for a plugin that is too old. For any other refusal, tell the user to run `/bursaiq:init`.
 - The reply's `requestsPerMinute` is the real limit on this connection. Plan the reads around it: independent reads may run side by side within it, and after a refusal for too many requests, wait the time it names and go on rather than stop.
 
 
-1. **Get the guide.** Call `get_research_guide` with `kind` `long_term_analysis` and `pluginVersion` `0.4.0`. Work from it for everything below: it is the current statement of how BursaIQ's reads behave and what the report must hold, it changes on the server without a plugin release, and where it differs from what you remember about BursaIQ, the guide is right.
+1. **Get the guide.** Call `get_research_guide` with `kind` `long_term_analysis` and `pluginVersion` `0.4.1`. Work from it for everything below: it is the current statement of how BursaIQ's reads behave and what the report must hold, it changes on the server without a plugin release, and where it differs from what you remember about BursaIQ, the guide is right.
 2. **Fix the company.** Call `find_companies`. When nothing matches, say so and stop. When more than one company could be meant, list them (name, ticker, sector) and ask which one; read no figure until the user answers.
 3. **Read the industry's measures and template.** Call `get_research_guide` with `kind` `industry`, the company's industry and `report` `long_term_analysis`, with the same `pluginVersion`, and follow its report template for a long-term analysis.
 4. **Fix the horizon** from `list_filings`, as the guide says: every annual period held, or the last N years asked for, named under the report's heading. With one year held, say the horizon is one year and describe no trend.

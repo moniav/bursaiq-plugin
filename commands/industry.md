@@ -9,13 +9,13 @@ argument-hint: <sector, sub-industry or peer set> [period, e.g. 2026-Q2]
 The request: `$ARGUMENTS`.
 It names a sector, a sub-industry or a peer set, in Hebrew or English as `list_sectors` names it; a period may follow, written `2026-Q2`, `2025-Q3` or `2025-FY`.
 
-**The guide call checks the account.** This is BursaIQ plugin version 0.4.0: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
+**The guide call checks the account.** This is BursaIQ plugin version 0.4.1: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If the call is refused, give its message as it is and stop, since without the guide there is nothing to work from. The message names the fix: the account page for a suspended account or an unconfirmed email, the update command for a plugin that is too old. For any other refusal, tell the user to run `/bursaiq:init`.
 - The reply's `requestsPerMinute` is the real limit on this connection. Plan the reads around it: independent reads may run side by side within it, and after a refusal for too many requests, wait the time it names and go on rather than stop.
 
 
-1. **Get the guide.** Call `get_research_guide` with `kind` `industry_analysis` and `pluginVersion` `0.4.0`. Work from it for everything below: it is the current statement of how BursaIQ's reads behave and what the report must hold, it changes on the server without a plugin release, and where it differs from what you remember about BursaIQ, the guide is right.
+1. **Get the guide.** Call `get_research_guide` with `kind` `industry_analysis` and `pluginVersion` `0.4.1`. Work from it for everything below: it is the current statement of how BursaIQ's reads behave and what the report must hold, it changes on the server without a plugin release, and where it differs from what you remember about BursaIQ, the guide is right.
 2. **Fix the industry.** Call `list_sectors` and take the group the request names. When no group matches, list the sectors (their Hebrew and English names) and ask which one is meant; read no figure until the user answers. When two could be meant, ask.
 3. **List every member** with `list_sector_members`, paging until `done`, and fix the common period as the guide says. Keep every member.
 4. **Read the industry's measures and template.** Call `get_research_guide` with `kind` `industry`, the group's industry and `report` `industry_analysis`, with the same `pluginVersion`, and follow its report template for an industry analysis.

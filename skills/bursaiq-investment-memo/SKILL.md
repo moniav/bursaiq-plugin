@@ -9,12 +9,12 @@ description: "Write an investment committee memo on a Tel Aviv Stock Exchange co
 This skill reads Tel Aviv Stock Exchange filings through the BursaIQ connector (the MCP server `bursaiq`) and needs an active BursaIQ account.
 It holds no research guide of its own: BursaIQ serves the current guide to a signed-in, active account on every run.
 
-**The guide call checks the account.** This is BursaIQ plugin version 0.4.0: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
+**The guide call checks the account.** This is BursaIQ plugin version 0.4.1: send it as `pluginVersion` with every `get_research_guide` call. BursaIQ then checks the account and this plugin's version before it serves the guide, so no separate account call is needed.
 - If BursaIQ's tools are not available at all, say that the BursaIQ connector is not connected or not signed in, tell the user to run `/bursaiq:init`, and stop.
 - If the call is refused, give its message as it is and stop, since without the guide there is nothing to work from. The message names the fix: the account page for a suspended account or an unconfirmed email, the update command for a plugin that is too old. For any other refusal, tell the user to run `/bursaiq:init`.
 - The reply's `requestsPerMinute` is the real limit on this connection. Plan the reads around it: independent reads may run side by side within it, and after a refusal for too many requests, wait the time it names and go on rather than stop.
 
-1. **Get the guide.** Call `get_research_guide` with `kind` `investment_memo` and `pluginVersion` `0.4.0`.
+1. **Get the guide.** Call `get_research_guide` with `kind` `investment_memo` and `pluginVersion` `0.4.1`.
 2. **Work from the guide.** It says what the finished work must hold and how BursaIQ's reads behave, so that a reader can trace every figure to the filing line it was read from. It changes on the server without a plugin release: fetch it on every run rather than reuse an earlier session's copy, and where it differs from what you remember about BursaIQ, the guide is right. Keep the order it gives for the reads; how you organise the rest of the work is yours. A figure you remember but did not read in this session has no source: read it or leave it out.
 3. **Read the industry's measures before the first figure.** After finding the company, call `get_research_guide` with `kind` `industry`, the company's industry and the same `pluginVersion` (without an `industry`, the reply maps every TASE sector to its industry). It says which measure a question means in that industry and which measures do not apply, which decides what to read.
 

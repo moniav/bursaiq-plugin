@@ -9,7 +9,7 @@
       "name": "bursaiq",
       "source": "./",
       "description": "Research Tel Aviv Stock Exchange filings with BursaIQ and write cited research reports. Needs an active BursaIQ account.",
-      "version": "0.4.0"
+      "version": "0.4.1"
     }
   ]
 }
